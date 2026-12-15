@@ -13,8 +13,10 @@ export function getPageDimensions(pageSize: PageSize): PageDims {
   const widthMm = pageSize === 'letter' ? 215.9 : 210;
   const heightMm = pageSize === 'letter' ? 279.4 : 297;
   const marginX = 20;
-  const marginTop = 18;
-  const marginBottom = 16;
+  // No running header/footer is drawn on any page, so the top/bottom
+  // margins no longer need to reserve space for them.
+  const marginTop = 14;
+  const marginBottom = 13;
   return {
     widthMm,
     heightMm,

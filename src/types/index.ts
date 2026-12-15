@@ -72,7 +72,6 @@ export interface LayoutSettings {
   startingPracticalNumber: number;
   showBadges: boolean;
   showFileNames: boolean;
-  showPageNumbers: boolean;
   accentColor: string;
   smartOcrEnabled: boolean;
 }

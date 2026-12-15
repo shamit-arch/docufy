@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, FileText, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import {
   CompressionPreset,
   DocumentTheme,
@@ -18,52 +18,23 @@ interface SubmissionFormProps {
   onUpdateSettings: (patch: Partial<LayoutSettings>) => void;
 }
 
+/**
+ * Just the "Your Details" form fields — no card chrome, no collapse toggle.
+ * The caller (a small icon button in App.tsx) owns showing/hiding this,
+ * usually inside a popover.
+ */
 export const SubmissionForm: React.FC<SubmissionFormProps> = ({
   meta,
   settings,
   onUpdateMeta,
   onUpdateSettings,
 }) => {
-  const [isOpen, setIsOpen] = useState(true);
   const [showMoreFields, setShowMoreFields] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const summaryParts = [
-    meta.studentName,
-    meta.enrollmentNumber || meta.rollNumber,
-    meta.subjectName || meta.subjectCode,
-  ]
-    .filter((v) => v.trim())
-    .join(' · ');
-
   return (
-    <section className="rounded-xl border border-slate-200 bg-white shadow-xs">
-      <button
-        type="button"
-        onClick={() => setIsOpen((v) => !v)}
-        className="flex w-full items-center justify-between px-4 py-3 text-left"
-      >
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-            <FileText className="h-4 w-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Your Details</h2>
-            <p className="text-xs text-slate-500">
-              {summaryParts || 'Name, enrollment number & subject'}
-            </p>
-          </div>
-        </div>
-        {isOpen ? (
-          <ChevronDown className="h-4 w-4 text-slate-400" />
-        ) : (
-          <ChevronRight className="h-4 w-4 text-slate-400" />
-        )}
-      </button>
-
-      {isOpen && (
-        <div className="space-y-3 border-t border-slate-100 px-4 py-3.5">
-          {/* Essential fields only */}
+    <div className="space-y-3">
+      {/* Essential fields only */}
           <div className="grid grid-cols-2 gap-2.5">
             <Field
               label="Student Name"
@@ -323,17 +294,6 @@ export const SubmissionForm: React.FC<SubmissionFormProps> = ({
                   <label className="inline-flex items-center gap-1.5">
                     <input
                       type="checkbox"
-                      checked={settings.showPageNumbers}
-                      onChange={(e) =>
-                        onUpdateSettings({ showPageNumbers: e.target.checked })
-                      }
-                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                    />
-                    Page numbers
-                  </label>
-                  <label className="inline-flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
                       checked={settings.smartOcrEnabled}
                       onChange={(e) =>
                         onUpdateSettings({ smartOcrEnabled: e.target.checked })
@@ -346,9 +306,7 @@ export const SubmissionForm: React.FC<SubmissionFormProps> = ({
               </div>
             )}
           </div>
-        </div>
-      )}
-    </section>
+    </div>
   );
 };
 

@@ -133,30 +133,6 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
                   />
                 ) : (
                   <>
-                    {/* Running Header */}
-                    {(isClassic ||
-                      settings.headerStyle === 'cover-page' ||
-                      page.pageNumber > 1) && (
-                      <div
-                        style={{
-                          left: `${marginX}px`,
-                          right: `${marginX}px`,
-                          top: `${7 * pxPerMm}px`,
-                          fontSize: `${3.1 * pxPerMm}px`,
-                        }}
-                        className="absolute flex items-center justify-between border-b border-slate-300 pb-1 text-slate-500"
-                      >
-                        <span className="truncate">
-                          {[meta.subjectCode, meta.subjectName]
-                            .filter((v) => v.trim())
-                            .join(' - ')}
-                        </span>
-                        <span className="shrink-0 pl-2">
-                          {meta.assignmentTitle.trim() || 'Practical Submission'}
-                        </span>
-                      </div>
-                    )}
-
                     {/* Blocks */}
                     {page.blocks.map((block, bIdx) => {
                       if (block.type === 'header-block') {
@@ -403,37 +379,6 @@ export const LivePreview: React.FC<LivePreviewProps> = ({
 
                       return null;
                     })}
-
-                    {/* Running Footer */}
-                    <div
-                      style={{
-                        left: `${marginX}px`,
-                        right: `${marginX}px`,
-                        bottom: `${6.5 * pxPerMm}px`,
-                        fontSize: `${3 * pxPerMm}px`,
-                      }}
-                      className={`absolute flex items-center justify-between text-slate-500 ${
-                        isClassic || settings.showPageNumbers
-                          ? 'border-t border-slate-300 pt-1'
-                          : ''
-                      }`}
-                    >
-                      <span className="truncate">
-                        {isClassic
-                          ? meta.studentName
-                          : [
-                              meta.studentName,
-                              meta.enrollmentNumber || meta.rollNumber,
-                            ]
-                              .filter((v) => v.trim())
-                              .join('  |  ')}
-                      </span>
-                      {settings.showPageNumbers && (
-                        <span className="shrink-0">
-                          Page {page.pageNumber} of {page.totalPages}
-                        </span>
-                      )}
-                    </div>
                   </>
                 )}
               </div>

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Eye, Layers, Sparkles, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  Eye,
+  FileText,
+  Layers,
+  Sparkles,
+  Wand2,
+  X,
+} from 'lucide-react';
 import {
   LayoutSettings,
   PracticalItem,
@@ -10,10 +19,7 @@ import {
   clearWorkspaceDraft,
   loadLayoutSettings,
   loadSubmissionMeta,
-  loadWorkspaceDraft,
-  saveLayoutSettings,
-  saveSubmissionMeta,
-  saveWorkspaceDraft,
+  purgeAllLocalCaches,
 } from './lib/storage';
 import { classifyScreenshot } from './lib/classifier';
 import { autoMatchAndSort } from './lib/matcher';
@@ -37,14 +43,15 @@ export function App() {
   const [settings, setSettings] = useState<LayoutSettings>(() => loadLayoutSettings());
   const [items, setItems] = useState<PracticalItem[]>([]);
   const [sections, setSections] = useState<PracticalSection[]>([]);
-  const [hydrated, setHydrated] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
   const [cropTarget, setCropTarget] = useState<PracticalItem | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [isLoadingSample, setIsLoadingSample] = useState(false);
+  const [isOrganizing, setIsOrganizing] = useState(false);
   const [lastExportSize, setLastExportSize] = useState<number | null>(null);
   const [mobileTab, setMobileTab] = useState<'edit' | 'preview'>('edit');
+  const [showDetails, setShowDetails] = useState(false);
 
   const autoMatchAfterOcrRef = useRef(false);
   const ocrRunningRef = useRef(false);
@@ -66,38 +73,13 @@ export function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Hydrate workspace draft from IndexedDB
+  // Nothing in this app is cached: every field, screenshot and setting
+  // lives only in memory for the current tab. On first mount, also wipe
+  // anything a pre-privacy version of the app may have already saved to
+  // localStorage/IndexedDB on this browser, so no old data lingers.
   useEffect(() => {
-    loadWorkspaceDraft().then((draft) => {
-      if (draft && draft.items.length > 0) {
-        setItems(draft.items);
-        setSections(draft.sections);
-      }
-      setHydrated(true);
-    });
+    purgeAllLocalCaches();
   }, []);
-
-  // Persist meta & settings
-  useEffect(() => {
-    saveSubmissionMeta(meta);
-  }, [meta]);
-
-  useEffect(() => {
-    saveLayoutSettings(settings);
-  }, [settings]);
-
-  // Persist workspace draft
-  useEffect(() => {
-    if (!hydrated) return;
-    const t = setTimeout(() => {
-      saveWorkspaceDraft({
-        items,
-        sections,
-        updatedAt: Date.now(),
-      });
-    }, 250);
-    return () => clearTimeout(t);
-  }, [items, sections, hydrated]);
 
   // Progressive local OCR queue
   const ocrStats = useMemo(() => {
@@ -132,6 +114,9 @@ export function App() {
         setItems(result.items);
         setSections(result.sections);
         showToast(result.summary);
+        // Let the "Organizing..." overlay hold for a beat so the reveal
+        // reads as a deliberate transition rather than a flash.
+        setTimeout(() => setIsOrganizing(false), 350);
       }
       return;
     }
@@ -222,13 +207,23 @@ export function App() {
         settingsRef.current.sortMode,
         settingsRef.current.startingPracticalNumber
       );
+      const willRefineAfterOcr =
+        settingsRef.current.smartOcrEnabled && newItems.length > 1;
       autoMatchAfterOcrRef.current = settingsRef.current.smartOcrEnabled;
+      if (willRefineAfterOcr) {
+        // More than one screenshot just came in and OCR will re-pair them
+        // shortly — hold the organizing overlay instead of flashing the
+        // rough initial grouping before quietly re-sorting underneath it.
+        setIsOrganizing(true);
+      }
       setItems(sorted.items);
       setSections(sorted.sections);
       setLastExportSize(null);
-      showToast(
-        `Added ${newItems.length} screenshot${newItems.length === 1 ? '' : 's'} — ${sorted.summary}`
-      );
+      if (!willRefineAfterOcr) {
+        showToast(
+          `Added ${newItems.length} screenshot${newItems.length === 1 ? '' : 's'} — ${sorted.summary}`
+        );
+      }
     },
     [showToast]
   );
@@ -431,6 +426,14 @@ export function App() {
     [items, sections, meta, settings]
   );
 
+  const detailsSummary = [
+    meta.studentName,
+    meta.enrollmentNumber || meta.rollNumber,
+    meta.subjectName || meta.subjectCode,
+  ]
+    .filter((v) => v.trim())
+    .join(' · ');
+
   const handleExportPdf = async () => {
     if (items.length === 0) return;
     setIsExporting(true);
@@ -459,7 +462,7 @@ export function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100">
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-100">
       <TopBar
         itemCount={items.length}
         sectionCount={sections.length}
@@ -472,7 +475,7 @@ export function App() {
       />
 
       {/* Mobile Tab Switcher */}
-      <div className="flex border-b border-slate-200 bg-white lg:hidden">
+      <div className="flex shrink-0 border-b border-slate-200 bg-white lg:hidden">
         <button
           type="button"
           onClick={() => setMobileTab('edit')}
@@ -500,47 +503,123 @@ export function App() {
       </div>
 
       {/* Main Split Workspace */}
-      <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col lg:h-[calc(100vh-61px)] lg:flex-row lg:overflow-hidden">
-        {/* Left Sidebar */}
+      <main className="relative mx-auto flex w-full min-h-0 max-w-[1600px] flex-1 flex-col overflow-hidden lg:flex-row">
+        {/* Organizing Overlay — shown while OCR-based code/output matching
+            finishes, so the UI reveals the final grouping in one clean
+            transition instead of flashing the rough initial grouping. */}
         <div
-          className={`w-full shrink-0 space-y-4 overflow-y-auto border-r border-slate-200 bg-slate-50/70 p-4 lg:block lg:w-[460px] xl:w-[500px] ${
-            mobileTab === 'edit' ? 'block' : 'hidden'
+          aria-hidden={!isOrganizing}
+          className={`absolute inset-0 z-30 flex items-center justify-center bg-white/70 backdrop-blur-sm transition-opacity duration-300 ${
+            isOrganizing ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
           }`}
         >
-          <SubmissionForm
-            meta={meta}
-            settings={settings}
-            onUpdateMeta={(patch) => setMeta((prev) => ({ ...prev, ...patch }))}
-            onUpdateSettings={(patch) =>
-              setSettings((prev) => ({ ...prev, ...patch }))
-            }
-          />
-
-          <IntakeZone
-            onFilesSelected={handleFilesSelected}
-            onLoadSample={handleLoadSample}
-            ocrProgress={ocrStats}
-            isLoadingSample={isLoadingSample}
-          />
-
-          <PracticalList
-            sections={sections}
-            items={items}
-            onUpdateSection={handleUpdateSection}
-            onAddSection={handleAddSection}
-            onDeleteSection={handleDeleteSection}
-            onMoveSection={handleMoveSection}
-            onUpdateItem={handleUpdateItem}
-            onDeleteItem={handleDeleteItem}
-            onMoveItem={handleMoveItem}
-            onCropItem={(it) => setCropTarget(it)}
-          />
+          <div className="flex flex-col items-center gap-3 rounded-2xl bg-white px-8 py-6 shadow-xl ring-1 ring-slate-200">
+            <div className="relative flex h-12 w-12 items-center justify-center">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-indigo-400 opacity-40" />
+              <span className="relative inline-flex h-12 w-12 items-center justify-center rounded-full bg-indigo-600 text-white">
+                <Wand2 className="h-5 w-5" />
+              </span>
+            </div>
+            <div className="text-center">
+              <p className="text-sm font-semibold text-slate-900">
+                Organizing code &amp; output…
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Matching {ocrStats.done} of {ocrStats.total} screenshots
+              </p>
+            </div>
+          </div>
         </div>
 
-        {/* Right Live Preview */}
+        {/* Left Sidebar — icon-only Details up top, then the screenshot
+            "layers" list filling the rest of the column and scrolling on
+            its own, independent of the PDF preview. */}
         <div
-          className={`flex-1 bg-slate-200/70 lg:block ${
-            mobileTab === 'preview' ? 'block' : 'hidden'
+          className={`min-h-0 w-full shrink-0 flex-col border-r border-slate-200 bg-slate-50/70 lg:flex lg:w-[380px] xl:w-[420px] ${
+            mobileTab === 'edit' ? 'flex' : 'hidden'
+          }`}
+        >
+          {/* Details — collapsed to a single icon + summary; opens a popover */}
+          <div className="relative shrink-0 border-b border-slate-200 bg-white px-2 py-2">
+            <button
+              type="button"
+              onClick={() => setShowDetails((v) => !v)}
+              title="Your Details"
+              className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition hover:bg-slate-100"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <FileText className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-semibold text-slate-900">
+                  Your Details
+                </span>
+                <span className="block truncate text-[11px] text-slate-500">
+                  {detailsSummary || 'Name, enrollment number & subject'}
+                </span>
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
+                  showDetails ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {showDetails && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Close details"
+                  onClick={() => setShowDetails(false)}
+                  className="fixed inset-0 z-40 cursor-default"
+                />
+                <div className="absolute left-2 right-2 top-full z-50 mt-1.5 max-h-[70vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl">
+                  <SubmissionForm
+                    meta={meta}
+                    settings={settings}
+                    onUpdateMeta={(patch) =>
+                      setMeta((prev) => ({ ...prev, ...patch }))
+                    }
+                    onUpdateSettings={(patch) =>
+                      setSettings((prev) => ({ ...prev, ...patch }))
+                    }
+                  />
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Add screenshots */}
+          <div className="shrink-0 p-3">
+            <IntakeZone
+              onFilesSelected={handleFilesSelected}
+              onLoadSample={handleLoadSample}
+              ocrProgress={ocrStats}
+              isLoadingSample={isLoadingSample}
+            />
+          </div>
+
+          {/* Layers — the practicals/screenshots list, scrolls on its own */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+            <PracticalList
+              sections={sections}
+              items={items}
+              onUpdateSection={handleUpdateSection}
+              onAddSection={handleAddSection}
+              onDeleteSection={handleDeleteSection}
+              onMoveSection={handleMoveSection}
+              onUpdateItem={handleUpdateItem}
+              onDeleteItem={handleDeleteItem}
+              onMoveItem={handleMoveItem}
+              onCropItem={(it) => setCropTarget(it)}
+            />
+          </div>
+        </div>
+
+        {/* Right Live Preview — its own scroll area, independent of the sidebar */}
+        <div
+          className={`min-h-0 flex-1 flex-col overflow-hidden bg-slate-200/70 lg:flex ${
+            mobileTab === 'preview' ? 'flex' : 'hidden'
           }`}
         >
           <LivePreview

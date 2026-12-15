@@ -164,27 +164,6 @@ async function renderPdfPass(
       continue;
     }
 
-    // Running header on every content page (classic) or continuation pages (modern)
-    if (isClassic || settings.headerStyle === 'cover-page' || page.pageNumber > 1) {
-      doc.setFont(bodyFont, 'normal');
-      doc.setFontSize(9);
-      doc.setTextColor(100, 116, 139);
-      const leftHead = [meta.subjectCode, meta.subjectName]
-        .filter((v) => v && v.trim())
-        .join(' - ');
-      const rightHead = meta.assignmentTitle.trim() || 'Practical Submission';
-
-      if (leftHead) {
-        doc.text(leftHead, dims.marginX, 10);
-      }
-      if (rightHead) {
-        doc.text(rightHead, dims.widthMm - dims.marginX, 10, { align: 'right' });
-      }
-      doc.setDrawColor(isClassic ? 148 : 226, isClassic ? 163 : 232, isClassic ? 184 : 240);
-      doc.setLineWidth(0.25);
-      doc.line(dims.marginX, 12, dims.widthMm - dims.marginX, 12);
-    }
-
     for (const block of page.blocks) {
       if (block.type === 'header-block') {
         drawPageOneHeader(
@@ -315,35 +294,6 @@ async function renderPdfPass(
         doc.setTextColor(71, 85, 105);
         doc.text(block.text.slice(0, 130), dims.marginX + 3, block.yMm + 8.8);
       }
-    }
-
-    // Running Footer
-    const footerY = dims.heightMm - 8;
-    doc.setFont(bodyFont, 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(100, 116, 139);
-
-    if (isClassic || settings.showPageNumbers) {
-      doc.setDrawColor(isClassic ? 148 : 226, isClassic ? 163 : 232, isClassic ? 184 : 240);
-      doc.setLineWidth(0.25);
-      doc.line(dims.marginX, footerY - 3.5, dims.widthMm - dims.marginX, footerY - 3.5);
-    }
-
-    const leftFoot = isClassic
-      ? meta.studentName.trim()
-      : [meta.studentName, meta.enrollmentNumber || meta.rollNumber]
-          .filter((v) => v && v.trim())
-          .join('  |  ');
-    if (leftFoot) {
-      doc.text(leftFoot, dims.marginX, footerY);
-    }
-    if (settings.showPageNumbers) {
-      doc.text(
-        `Page ${page.pageNumber} of ${page.totalPages}`,
-        dims.widthMm - dims.marginX,
-        footerY,
-        { align: 'right' }
-      );
     }
   }
 
